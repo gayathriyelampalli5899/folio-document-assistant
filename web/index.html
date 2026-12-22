@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Folio · Document assistant</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <button id="shade" aria-label="Close menu"></button>
+    <aside id="nav">
+      <div class="brand">
+        <img width="35" src="/mark.svg" alt="" />Folio<button
+          class="icon"
+          id="collapse"
+          aria-label="Close sidebar"
+          data-icon="panel"
+        ></button>
+      </div>
+      <button id="new">
+        <i data-icon="plus"></i>New chat<kbd>Ctrl K</kbd>
+      </button>
+      <div class="library">
+        <div class="label">
+          Sources <span id="count"></span
+          ><button
+            id="scope"
+            aria-label="Select sources"
+            class="icon"
+            data-icon="sliders"
+          ></button>
+        </div>
+        <div id="files"></div>
+        <button class="add" id="upload">
+          <i data-icon="upload"></i>Upload files
+        </button>
+      </div>
+      <div class="label">
+        Recent chats<button
+          class="icon"
+          id="search"
+          aria-label="Search chats"
+          data-icon="search"
+        ></button>
+      </div>
+      <div id="history"></div>
+      <div class="bottom">
+        <button id="guide"><i data-icon="book"></i>Quick guide</button
+        ><button id="settings"><i data-icon="settings"></i>Settings</button>
+      </div>
+    </aside>
+    <main>
+      <header>
+        <button
+          class="icon"
+          id="menu"
+          aria-label="Open sidebar"
+          data-icon="panel"
+        ></button>
+        <i data-icon="layers"></i><span class="crumb">Workspace</span
+        ><i data-icon="right"></i><strong id="title">New chat</strong>
+        <button id="status"><span></span>Local AI</button>
+        <button
+          id="help"
+          class="icon"
+          aria-label="Help"
+          data-icon="help"
+        ></button>
+      </header>
+      <section id="content">
+        <div id="conversation" aria-live="polite"></div>
+        <div id="home">
+          <div id="hero" aria-hidden="true"></div>
+          <h1>Ask your documents</h1>
+          <p id="intro">Get clear answers with citations from your sources.</p>
+        </div>
+        <div id="dock">
+          <form id="composer">
+            <textarea
+              id="question"
+              rows="2"
+              aria-label="Ask a question"
+              maxlength="800"
+              placeholder="Ask anything about your documents…"
+            ></textarea>
+            <div class="tools">
+              <button
+                type="button"
+                id="attach"
+                class="icon"
+                aria-label="Attach files"
+                data-icon="clip"
+              ></button>
+              <button type="button" id="picker">
+                <i data-icon="layers"></i><span id="selected">Sources</span
+                ><i data-icon="down"></i>
+              </button>
+              <button
+                type="submit"
+                id="send"
+                aria-label="Send question"
+                data-icon="up"
+              ></button>
+            </div>
+          </form>
+          <div id="suggestions"></div>
+        </div>
+      </section>
+      <footer>
+        <i data-icon="shield"></i
+        ><span
+          >Files stay on this server. Verify answers against your sources.</span
+        >
+      </footer>
+    </main>
+    <dialog id="modal">
+      <div class="dialog-title">
+        <h2></h2>
+        <button class="icon" aria-label="Close" data-icon="close"></button>
+      </div>
+      <div id="details"></div>
+    </dialog>
+    <input
+      hidden
+      id="input"
+      type="file"
+      multiple
+      accept=".txt,.md,.docx,.pdf"
+    />
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>

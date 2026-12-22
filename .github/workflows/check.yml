@@ -1,0 +1,29 @@
+name: Check Folio
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check folio tests
+      - run: python -m ruff format --check folio tests
+      - run: python -m folio.models
+      - run: python -m pytest -q
+      - run: python -m playwright install --with-deps chromium
+      - run: python -m tests.browser
+        env:
+          BROWSER_CHANNEL: ''
+      - run: docker build -t folio:ci .
+      - name: Smoke test the container
+        run: |
+          docker run -d --name folio -p 127.0.0.1:8000:8000 folio:ci
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/healthz
+          docker stop folio

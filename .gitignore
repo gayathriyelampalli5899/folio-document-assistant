@@ -1,0 +1,9 @@
+.venv/
+.env*
+.models/
+.data/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+test-results/

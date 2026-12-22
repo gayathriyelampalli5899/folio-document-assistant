@@ -1,0 +1,12 @@
+*
+!requirements.txt
+!folio/
+!folio/*.py
+!examples/
+!examples/*.pdf
+!examples/*.txt
+!examples/*.docx
+!web/
+!web/*
+**/__pycache__/
+**/*.pyc

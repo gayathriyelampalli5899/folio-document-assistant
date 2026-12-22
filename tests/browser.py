@@ -30,6 +30,12 @@ def check_browser(page):
     expect(page.locator(".passage.mark")).to_contain_text("April 30")
     page.screenshot(path="docs/evidence.png")
     page.keyboard.press("Escape")
+    page.locator("#compare").click()
+    expect(page.locator(".comparison .claim")).to_have_count(3)
+    page.screenshot(path="docs/compare.png")
+    page.locator(".comparison .cite").last.click()
+    expect(page.locator(".passage.mark")).to_contain_text("ethics approval")
+    page.keyboard.press("Escape")
     page.locator("#new").click()
     page.locator("#input").set_input_files(
         {

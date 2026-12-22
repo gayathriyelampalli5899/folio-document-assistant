@@ -109,6 +109,7 @@ async function load(first = false) {
   library = data.sources;
   chats = data.chats;
   model = data.model;
+  $("status").lastChild.textContent = model ? "Local LLM" : "Local AI";
   const hasUploads = library.some((f) => !f.sample);
   selected = new Set(
     library
@@ -338,6 +339,7 @@ async function upload(files) {
 
 function renderSuggestions() {
   const active = library.filter((f) => selected.has(f.id));
+  $("compare").hidden = active.length < 2;
   $("selected").textContent =
     active.length + (active.length === 1 ? " source" : " sources");
   const prompts = {
@@ -376,6 +378,17 @@ function renderSuggestions() {
     : "Upload files or select sources to start a conversation.";
 }
 
+$("compare").onclick = () => {
+  if (busy) return;
+  if (selected.size > 4) {
+    notify("Select up to four sources to compare.");
+    return;
+  }
+  const topic = field.value.trim();
+  field.value = topic ? "Compare sources on " + topic : "Compare the selected sources";
+  $("composer").requestSubmit();
+};
+
 function renderTurn(turn) {
   const user = el("div", "user", turn.question);
   const author = el("div", "author");
@@ -385,9 +398,9 @@ function renderTurn(turn) {
   logo.width = 28;
   const modes = {
     extractive: "Source excerpts",
-    fallback: "Model unavailable · Source excerpts",
+    fallback: "Using source excerpts",
     synthesis: "AI synthesis",
-    pending: "Searching sources…",
+    pending: model ? "Checking evidence and drafting an answer…" : "Searching sources…",
     insufficient: "Limited evidence",
   };
   author.append(logo, "Folio", el("small", "", modes[turn.mode]));
@@ -396,11 +409,21 @@ function renderTurn(turn) {
     reply.append(
       "I couldn’t find enough evidence in the selected sources. Try a more specific question or add another document.",
     );
+  const results = el("div", turn.comparison ? "comparison" : "claims");
+  reply.append(results);
   for (const [i, { text, source }] of turn.items.entries()) {
     const label = i + 1 + " · " + source.name + " · " + source.location;
     const cite = button(label, () => view(source.id, source.index), "cite");
     cite.replaceChildren(uiIcon("file"), el("span", "truncate", label));
-    reply.append(el("p", "", text), cite);
+    const item = el("div", "claim");
+    if (turn.comparison) item.append(el("strong", "", source.name));
+    item.append(el("p", "", text), cite);
+    results.append(item);
+  }
+  for (const name of turn.missing || []) {
+    const item = el("div","claim");
+    item.append(el("strong","",name),el("p","","No matching evidence found."));
+    results.append(item);
   }
   if (turn.items.length)
     reply.append(
@@ -412,6 +435,7 @@ function renderTurn(turn) {
               ({ text, source }) =>
                 text + " [" + source.name + ", " + source.location + "]",
             )
+            .concat((turn.missing || []).map(name => name + " — No matching evidence found."))
             .join("\n\n");
           await navigator.clipboard.writeText(text);
           notify("Answer copied");
@@ -494,7 +518,7 @@ $("help").onclick = $("guide").onclick = () =>
     el(
       "p",
       "",
-      "Pick sources below the question. Short follow-ups can reuse the last question if the selection stays the same. Press Shift + Enter for a new line or Ctrl + K for a new chat.",
+      "Select two to four files and click Compare for an overview, or type a topic such as enrollment dates before clicking Compare. Follow-ups can reuse up to two questions while the selection stays the same. Shift + Enter adds a line. Ctrl + K starts a chat.",
     ),
     el("b", "", "Use non-sensitive files"),
     el(

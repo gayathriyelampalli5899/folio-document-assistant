@@ -25,5 +25,6 @@ jobs:
       - name: Smoke test the container
         run: |
           docker run -d --name folio -p 127.0.0.1:8000:8000 folio:ci
-          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:8000/healthz
-          docker stop folio
+          trap 'docker logs folio && docker stop folio' EXIT
+          curl --retry 15 --retry-all-errors --retry-delay 2 -fsS http://127.0.0.1:8000/healthz
+          python -m tests.smoke

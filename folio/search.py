@@ -152,6 +152,47 @@ def bm25(query, passages):
     return scores
 
 
+FOLLOWUP = re.compile(
+    r"\b(it|they|them|that|those|these|its|their|then|he|she)\b|^(and |what about |how about )",
+    re.IGNORECASE,
+)
+COMPARE = re.compile(r"\b(compare|comparison|contrast|differences?|differ|versus|vs)\b", re.I)
+
+
+def context_for(question, scope, turns):
+    """Keep one topical thread and never cross a source-selection change."""
+    if not FOLLOWUP.search(question):
+        return ""
+    recent = []
+    for turn in reversed(turns[-2:]):
+        if set(turn["scope"]) != set(scope) or not turn["items"]:
+            break
+        recent.append(turn["question"][:160])
+        if not FOLLOWUP.search(turn["question"]):
+            break
+    return " ".join(reversed(recent))
+
+
+def compare(encoder, sources, question):
+    """Give each source an independent chance to supply evidence."""
+    topic = COMPARE.sub(" ", question)
+    topic = re.sub(
+        r"(?i)\b(the|these|two|selected|all|our|sources?|files?|documents?|across|between|in|on|and|how|do|what|are|of)\b",
+        " ",
+        topic,
+    )
+    topic = " ".join(topic.split()).strip(" ?.!")
+    hits = []
+    missing = []
+    for source in sources:
+        found = retrieve(encoder, [source], topic or "Summarize")
+        if found:
+            hits.append(found[0])
+        else:
+            missing.append(source.name)
+    return hits, missing
+
+
 def retrieve(encoder, sources, question, previous=""):
     rows = [
         dict(id=s.id, name=s.name, index=i, location=loc, text=text)
@@ -179,12 +220,7 @@ def retrieve(encoder, sources, question, previous=""):
     if re.fullmatch(r"what (?:key |important )?dates are mentioned\??", question, re.IGNORECASE):
         date = re.compile(r"\b(?:19|20)\d\d\b|\b\d{1,2}[-/]\d{1,2}[-/]\d{2,4}\b")
         return [r for r in rows if date.search(r["text"])][:5]
-    followup = previous and re.search(
-        r"\b(it|they|them|that|those|these|its|their|then|he|she)\b|^(and |what about )",
-        question,
-        re.IGNORECASE,
-    )
-    query = f"{question} {previous[:200]}" if followup else question
+    query = f"{question} {previous[:200]}" if previous else question
     vectors = np.vstack([s.vectors for s in sources])
     semantic = vectors @ encoder.encode([query])[0]
     lexical = bm25(query, [r["text"] for r in rows])

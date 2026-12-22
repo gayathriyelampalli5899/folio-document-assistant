@@ -18,7 +18,7 @@ from . import store
 from .answers import compose
 from .ingest import MAX_BYTES, InvalidDocument, passages
 from .models import ROOT
-from .search import Encoder, Source, retrieve
+from .search import COMPARE, Encoder, Source, compare, context_for, retrieve
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -29,7 +29,7 @@ class Question(BaseModel):
     chat: str | None = None
 
 
-def create_app(database=None, model=None):
+def create_app(database=None, model=None, endpoint=None):
     path = Path(database or os.getenv("FOLIO_DB", ROOT / ".data/folio.db"))
     model = os.getenv("OLLAMA_MODEL", "") if model is None else model
     workers = BoundedSemaphore(2)
@@ -166,11 +166,20 @@ def create_app(database=None, model=None):
             if len(turns) >= 40:
                 raise HTTPException(409, "Start a new chat after 40 questions.")
             sources = [store.lookup(db, owner, i) for i in dict.fromkeys(body.scope)]
-        previous = (
-            turns[-1]["question"] if turns and set(turns[-1]["scope"]) == set(body.scope) else ""
-        )
-        hits = retrieve(app.state.encoder, sources, body.question, previous)
-        answer = compose(body.question, previous, hits, model)
+        previous = context_for(body.question, body.scope, turns)
+        comparing = bool(COMPARE.search(body.question)) and len(sources) > 1
+        missing = []
+        if comparing:
+            if len(sources) > 4:
+                raise HTTPException(
+                    422, "Compare up to four sources at a time using the source picker."
+                )
+            hits, missing = compare(app.state.encoder, sources, body.question)
+        else:
+            hits = retrieve(app.state.encoder, sources, body.question, previous)
+        answer = compose(body.question, previous, hits, model, endpoint, comparing)
+        if comparing:
+            answer.update(comparison=True, missing=missing)
         request.state.mode, request.state.hits = answer["mode"], len(hits)
         turn = {"question": body.question, "scope": body.scope, **answer}
         with store.connect(path, write=True) as db:

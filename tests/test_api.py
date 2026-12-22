@@ -144,3 +144,16 @@ def test_unavailable_model(monkeypatch):
     monkeypatch.setattr(httpx, "post", unavailable)
     hit = {"text": "Document evidence"}
     assert compose("question", "", [hit], "test")["mode"] == "fallback"
+
+
+def test_mandatory_conditions_survive_summarization(monkeypatch):
+    def unexpected_call(*args, **kwargs):
+        pytest.fail("Mandatory conditions must remain verbatim")
+
+    monkeypatch.setattr(httpx, "post", unexpected_call)
+    passage = (
+        "Participants must be at least 18 years old, have a smartphone and give written consent."
+    )
+    result = compose("Who is eligible?", "", [{"text": passage}], "test")
+    assert result["mode"] == "extractive"
+    assert result["items"][0]["text"] == passage

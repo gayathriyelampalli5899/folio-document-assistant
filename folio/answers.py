@@ -81,6 +81,16 @@ def generate(context, model, endpoint, comparing):
 def compose(question, previous, hits, model, endpoint=None, comparing=False):
     if not hits:
         return {"mode": "insufficient", "items": []}
+    # A short paraphrase can silently drop one condition from a mandatory list.
+    # Keep all listed conditions together, including any exception or negation.
+    limit = 4 if comparing else 3
+    if any(
+        re.search(r"\b(must|shall|required to|requires?)\b", h["text"], re.I) for h in hits[:limit]
+    ):
+        return {
+            "mode": "extractive",
+            "items": [{"text": h["text"], "source": h} for h in hits[:limit]],
+        }
     if model:
         context = {
             "previous": previous[:200],
@@ -102,8 +112,5 @@ def compose(question, previous, hits, model, endpoint=None, comparing=False):
             pass
     return {
         "mode": "fallback" if model else "extractive",
-        "items": [
-            {"text": excerpt(question, h["text"]), "source": h}
-            for h in hits[: 4 if comparing else 3]
-        ],
+        "items": [{"text": excerpt(question, h["text"]), "source": h} for h in hits[:limit]],
     }

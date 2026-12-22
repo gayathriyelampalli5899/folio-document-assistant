@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - '.github/workflows/ollama.yml'
+      - 'folio/answers.py'
+      - 'tests/smoke.py'
 permissions:
   contents: read
 jobs:

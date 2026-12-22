@@ -55,6 +55,8 @@ def test_evidence(benchmark, question, file, where, fact):
     source = top["source"]
     assert (source["name"], source["location"]) == (file, where)
     assert fact in top["text"]
+    if fact == "18 years":
+        assert "smartphone" in top["text"] and "written consent" in top["text"]
     rows = client.get("/api/sources/" + source["id"]).json()["chunks"]
     assert rows[source["index"]] == [where, source["text"]]
     assert top["text"] in source["text"]

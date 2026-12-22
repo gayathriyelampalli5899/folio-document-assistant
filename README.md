@@ -1,41 +1,51 @@
 # Folio
 
-Ask questions across PDF, Word, Markdown and plain text files. Follow a citation to the highlighted passage and check the surrounding text. A fictional study workspace comes ready to explore.
+Folio answers questions about PDF, Word, Markdown and plain text files. Compare sources side by side, follow a citation to its highlighted passage, or ask a follow-up. A fictional study workspace comes ready to explore. The default setup runs a small language model on CPU without an API key.
 
-[Watch the 32-second walkthrough](docs/demo.mp4) · [Chat](docs/chat.png) · [Evidence viewer](docs/evidence.png) · [Mobile](docs/mobile.png) · [AWS design](docs/production.md)
+[Watch the 45-second walkthrough](docs/demo.mp4) · [Chat](docs/chat.png) · [Compare](docs/compare.png) · [Evidence](docs/evidence.png) · [Mobile](docs/mobile.png) · [AWS design](docs/production.md)
 
 ![Folio workspace with three sample files and suggested questions](docs/home.png)
 
-## Run locally
+## Run the application
 
-Use Python 3.11, a current browser and an internet connection for the initial install. Run these commands from the project root in PowerShell.
-
-```powershell
-py -3.11 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m folio.models
-.\.venv\Scripts\python.exe -m uvicorn folio.main:app --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-On Linux or macOS, create the environment with `python3.11 -m venv .venv`, then substitute `.venv/bin/python` for the Python executable above.
-
-Open [localhost:8000](http://127.0.0.1:8000). The model setup downloads about 47 MB of pinned ONNX weights and tokenizer data to `.models/` and verifies SHA-256 checksums. Startup verifies those files again. The default workflow runs locally without API keys or a GPU.
-
-### Docker
+### Docker on x86-64
 
 ```sh
 docker build -t folio .
 docker run --rm -p 127.0.0.1:8000:8000 -v folio-data:/data folio
 ```
 
-The image fetches its own weights during build. A non-root process serves both the API and static UI. The named volume retains the SQLite database. The container uses excerpt mode by default.
+Open [Folio](http://127.0.0.1:8000). The image fetches pinned models during the build. Allow space for the 1.12 GB Qwen weights, retrieval models and dependencies. A non-root process starts the API and a private loopback inference server. The named volume persists the database. For a smaller build without generation use `docker build --target excerpts -t folio .` with the same run command.
+
+### Native Python on Windows or Linux x64
+
+Use Python 3.11 and internet access during installation. From the project root in PowerShell run
+
+```powershell
+py -3.11 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m folio.local --install
+.\.venv\Scripts\python.exe -m folio.local
+```
+
+On recent Ubuntu x64, create the environment with `python3.11 -m venv .venv` and substitute `.venv/bin/python` for the executable above. Use Python 3.11.4 or later on Linux for archive filtering. Open [Folio](http://127.0.0.1:8000). Subsequent launches only require the last command. Models and runtime files stay in the ignored `.models/` directory. Installation verifies SHA-256 digests against pins in [models.py](folio/models.py) and [local.py](folio/local.py).
+
+### Lightweight setup
+
+With the virtual environment activated and dependencies installed, run these commands for local search and cited excerpts. The download is about 47 MB. This is also the mode for other platforms with compatible Python wheels.
+
+```sh
+python -m folio.models
+python -m uvicorn folio.main:app --host 127.0.0.1 --port 8000 --no-access-log
+```
 
 ### Try it in a minute
 
 1. Select **When does enrollment close?** The answer cites line 5 of the timeline. Open the citation and check the dates.
 2. Ask **When is the first data quality review?** and then **Who owns it?** Keep the same sources selected.
 3. Ask **What is the study budget?** The samples contain no budget. Folio should decline to answer.
-4. Drop a UTF-8 text file or a text-based PDF into the window. Uploading deselects the samples. Use the source picker to include them again. Open a source to remove it and its associated conversations.
+4. Click **Compare** to see one result from each selected file. For a focused comparison, type a topic such as *release dates* before clicking **Compare**. The assistant flags files where it finds no matching evidence.
+5. Drop a UTF-8 text file or a text-based PDF into the window. Uploading deselects the samples. Use the source picker to include them again. Open a source to remove it and its associated conversations.
 
 Use fictional, non-sensitive documents. The app stores extracted text, vectors, questions and replies in `.data/folio.db` by default. Set `FOLIO_DB` to use a different path. Keep this database outside synced folders if local-only storage matters. A random HTTP-only cookie selects a workspace for seven days. Expiry does not delete server data. Anyone who has the cookie or database can read that workspace. The demo has no identity provider, retention service or clinical validation.
 
@@ -53,7 +63,7 @@ flowchart LR
   Search --> Rank[Cross-encoder reranking]
   Rank --> Gate{Enough evidence?}
   Gate -->|No| Decline[Ask for more evidence]
-  Gate -->|Yes| Answer[Excerpts or optional Ollama]
+  Gate -->|Yes| Answer[Local Qwen or cited excerpts]
   Answer --> Cite[Answer with source links]
 ```
 
@@ -63,19 +73,17 @@ flowchart LR
 
 **Evidence quality.** An early version answered a missing-budget question with unrelated study facts. The second model now drops scores below −4.5 or more than three points below the best result. These are empirical logit thresholds for the demo, not confidence probabilities. This extra CPU work buys a relevance check. Ambiguous questions can still retrieve the wrong passage or miss a paraphrase. The general overview shortcut samples substantial passages across files, and the key-date shortcut looks for dates or years. These two paths bypass the reranker. They provide a limited preview, especially with more than three sources.
 
-**Conversation.** Up to 40 turns are stored per chat. A pronoun or follow-up phrase can include the prior question in retrieval. Changing the source set drops that context. The assistant gives up long-range memory to limit irrelevant context and keep previous model answers out of the evidence. Simple factual questions can return just the matching sentence. A citation always opens the full passage.
+**Conversation and comparisons.** A chat holds up to 40 turns. A pronoun or follow-up phrase can reuse the last two questions, up to 200 characters total. The context stops at an unrelated thread, an unanswered turn or a changed selection. Model replies never become evidence. Compare mode searches two to four selected files independently so one file cannot consume the whole shortlist. It keeps one passage per matching file. A general comparison uses the first substantial passage in each file. A topical comparison uses the reranker. The result is a limited view of the sources, especially when several sections in a document discuss the same issue.
 
-**Answer policy.** Default mode is extractive QA. The answer consists of up to three quoted passages or sentences with normalized whitespace. This provides a reproducible review path and keeps the demo useful without an LLM service. The optional generative path supports synthesis. Hosted generation and remote embeddings would introduce document egress, service credentials and per-request costs. A small explicit Python pipeline fits a single retrieval and answer step. A general agent framework and tool loop would add failure modes without an action for the agent to take.
+**Generation.** The main path uses [Qwen2.5 1.5B Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) in Q4_K_M format with [llama.cpp](https://github.com/ggml-org/llama.cpp/releases/tag/b13638). It fits a CPU demo, avoids per-request charges and keeps question text on the host. A larger hosted model might improve multi-step synthesis but would require separate data-egress and cost decisions. The explicit retrieval and generation functions fit this read-only task. There are no agent tools to execute document instructions.
 
-### Optional local generation
+**Guardrails.** [answers.py](folio/answers.py) sends the current question, limited prior context and up to eight numbered passages. The system prompt treats source text as untrusted, prohibits outside facts and asks for an empty claim list when support is missing. The model runs at temperature zero with a 384-token output cap. Pydantic checks the response schema, then the app checks citation bounds and digit sequences against the cited passage. A comparison must reference each matching source once, in order. Unusable output and timeouts fall back to labeled excerpts. No hits or an empty response in ordinary Q&A produce an abstention. This validation cannot prove that a claim preserves meaning, tense or negation. Open the source before relying on a generated answer.
 
-Start Ollama on the same host, pull a local instruction model with structured output support, then set the model name **before** starting Uvicorn. For example, in PowerShell run `ollama pull qwen2.5:3b` and `$env:OLLAMA_MODEL = "qwen2.5:3b"`. Use the native Python setup for this mode. Loopback inside a container refers to that container. Unset the variable and restart to restore excerpt mode.
-
-[answers.py](folio/answers.py) sends the current question, up to 200 characters of the prior in-scope question and numbered evidence to the loopback [Ollama chat endpoint](https://docs.ollama.com/capabilities/structured-outputs). The system prompt treats file text as untrusted, forbids outside knowledge and requests an empty result when unsupported. Generation is capped at 512 tokens with temperature zero. Pydantic checks up to three claims, citation bounds and whether each digit sequence occurs in the cited evidence. An invalid response or timeout falls back to excerpts. Empty claims produce an abstention. Citation validation cannot prove entailment or prevent every prompt injection. No tools execute model output. Inspect the evidence before relying on any answer.
+**Alternative Ollama service.** With Ollama running locally, run `ollama pull qwen2.5:1.5b` and set `$env:OLLAMA_MODEL = "qwen2.5:1.5b"` in PowerShell before starting the lightweight Uvicorn command. This uses the [structured output API](https://docs.ollama.com/capabilities/structured-outputs) on loopback port 11434. Unset the variable to return to excerpts. The Docker default uses its bundled runtime and does not require Ollama.
 
 ## Verification
 
-Run with the project virtual environment active. The browser test uses Chrome and port 8899, starts a temporary server, and refreshes the screenshots in `docs/`.
+Run with the project virtual environment active. The browser test uses Chrome and port 8899, starts a temporary server, and writes screenshots to `test-results/`.
 
 ```sh
 python -m pip install -r requirements-dev.txt
@@ -87,11 +95,13 @@ python -m tests.browser
 python -m tests.benchmark
 ```
 
-The local run passed **28 tests** and the desktop and mobile Chrome workflow. The retrieval suite checks the first citation, exact location and expected fact for eight answerable questions and abstention on four unsupported questions. It uses the real parsers and both quantized models. These 12 cases informed tuning, so they cannot estimate general accuracy. API tests cover isolation, source changes, deletion, follow-ups, bad uploads and mocked model failures. A live Ollama model, Docker build and hosted GitHub Actions run remain unverified. The [workflow](.github/workflows/check.yml) includes a container smoke test.
+The **31 tests** include eight answerable retrieval questions and four unsupported ones, checked against real parsers and both quantized retrieval models. The suite checks the top citation, its location, the expected fact and verbatim evidence. These cases informed tuning, so they cannot estimate general accuracy. API coverage includes workspace isolation, deletion, two-turn context, comparisons, malformed uploads and simulated model failures.
+
+The [main workflow](.github/workflows/check.yml) also runs Chromium on desktop and mobile layouts, builds the full image, then checks a live generated answer and its exact citation over HTTP. With the full app running on port 8000, run `python -m tests.smoke` to repeat that last check. [Ollama verification](.github/workflows/ollama.yml) is a separate workflow. The walkthrough shows a real local model, and shortens wait times between actions.
 
 **Operations.** `GET /healthz` checks database connectivity after model startup. API completion logs include the route template, status, latency, request ID, hit count and answer mode. The application logger omits questions, filenames and document bodies. The startup commands disable Uvicorn access logs. Review parser warnings separately before collecting production logs.
 
-**Limits.** English text works best. Files are limited to 5 MiB, 80 PDF pages, 25 MB of expanded DOCX data and 300 chunks. The workspace holds 12 files including samples. Two uploads may index concurrently per process. OCR, authenticated sharing, versioned sources and robust document comparisons remain future work. Large or hostile parser inputs still require isolation. [Production planning](docs/production.md) covers capacity, security and deployment.
+**Limits.** English text works best. Files are limited to 5 MiB, 80 PDF pages, 25 MB of expanded DOCX data and 300 chunks. The workspace holds 12 files including samples. Two uploads may index concurrently per process. OCR, authenticated sharing, versioned sources and exhaustive document comparisons remain future work. Large or hostile parser inputs still require isolation. [Production planning](docs/production.md) covers capacity, security and deployment.
 
 ## AI-assisted development
 
@@ -99,6 +109,8 @@ Codex read the assignment, researched the company, drafted the implementation an
 
 The development loop used concrete acceptance examples, real model inference and browser checks. One correction came from the budget false positive. Another came from a Word heading that initially returned no list items. Both cases now have regression coverage. The test suite, model checksums, formatting checks and CI workflow make that process repeatable.
 
-This is an AI-assisted technical record. Personal judgments about the trade-offs, acceptable use of generated code and next priorities belong to the candidate.
+The project brief called for a design that could grow to millions of users. The first decision was to separate that capacity goal from the evidence available for this prototype. The [capacity exercise](docs/production.md) states its assumptions and reports a measured local baseline. SQLite and exact search keep this assessment reproducible. A production launch would need access controls, isolated ingestion and realistic load testing before adding tenants.
+
+The working rule for AI assistance was to use generated code to propose a change, then check it against observable behavior. A fluent answer alone was insufficient. The missing-budget example and a heading returned without its list both led to code changes. A small synthetic evaluation cannot establish safety for real study documents. The next evaluation should use independently labeled questions on unseen files and measure unsupported claims, including cases where a generated answer changes the tense of a planned event.
 
 The bundled Inter font is distributed under its [OFL license](web/Inter-LICENSE.txt). Model weights are fetched from the pinned sources in [models.py](folio/models.py).
